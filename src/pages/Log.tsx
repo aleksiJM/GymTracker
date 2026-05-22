@@ -218,10 +218,8 @@ export default function Log() {
         <div className='flex gap-2 mb-5'>
           <Input
             type='number'
-            placeholder='e.g. 80.0'
-            value={bodyweightInput}
+            placeholder={bodyweightInput || 'e.g. 80.0'}
             onChange={(e) => setBodyweightInput(e.target.value)}
-            onFocus={(e) => e.target.select()}
             className='bg-secondary border-border text-foreground flex-1 text-center'
           />
           <Button

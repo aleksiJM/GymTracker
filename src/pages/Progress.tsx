@@ -23,6 +23,10 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import type { BodyweightRow } from '@/types/workout'
+import {
+  processOverloadData,
+  type OverloadChartRow,
+} from '@/lib/progressiveOverload'
 
 type ChartRow = Record<string, string | number>
 
@@ -143,80 +147,6 @@ function processBodyweightData(data: BodyweightRow[] | undefined): ChartRow[] {
   }))
 }
 
-type ProgressWorkout = {
-  date?: string
-  created_at?: string | null
-  exercises?:
-    | {
-        name: string
-        sets?: { weight: number | null; reps: number | null }[] | null
-      }[]
-    | null
-}
-
-function processOverloadData(
-  workoutData: ProgressWorkout[] | undefined
-): ChartRow[] {
-  if (!workoutData || workoutData.length < 2) return []
-
-  const firstVolumeMap: Record<string, number> = {}
-  workoutData.forEach((workout) => {
-    if (!workout.exercises) return
-    workout.exercises.forEach((ex) => {
-      if (!ex.sets) return
-      const volume = ex.sets.reduce(
-        (sum, set) => sum + (set.weight || 0) * (set.reps || 0),
-        0
-      )
-      if (volume > 0 && !firstVolumeMap[ex.name]) {
-        firstVolumeMap[ex.name] = volume
-      }
-    })
-  })
-
-  return workoutData
-    .map((workout) => {
-      if (!workout.exercises || workout.exercises.length === 0) return null
-      const rawDate = workout.date || workout.created_at
-      if (!rawDate) return null
-      const parsedDate = new Date(rawDate)
-      if (Number.isNaN(parsedDate.getTime())) return null
-
-      const date = parsedDate.toLocaleDateString('en-GB', {
-        day: 'numeric',
-        month: 'short',
-      })
-
-      const exerciseOverloads = workout.exercises
-        .map((ex) => {
-          if (!ex.sets) return null
-          const firstVolume = firstVolumeMap[ex.name]
-          if (!firstVolume) return null
-          const currentVolume = ex.sets.reduce(
-            (sum, set) => sum + (set.weight || 0) * (set.reps || 0),
-            0
-          )
-          if (currentVolume === 0) return null
-          if (currentVolume === firstVolume) return 0
-          return ((currentVolume - firstVolume) / firstVolume) * 100
-        })
-        .filter((v): v is number => v !== null)
-
-      if (exerciseOverloads.length === 0) return null
-
-      return {
-        date,
-        overload: parseFloat(
-          (
-            exerciseOverloads.reduce((a, b) => a + b, 0) /
-            exerciseOverloads.length
-          ).toFixed(1)
-        ),
-      }
-    })
-    .filter((row): row is NonNullable<typeof row> => row !== null)
-}
-
 type ExerciseForProgress = {
   name: string
   workout: { date: string } | null
@@ -292,9 +222,7 @@ export default function Progress() {
   })
 
   const bodyweightData = processBodyweightData(rawBodyweight)
-  const overloadData = processOverloadData(
-    workoutData as ProgressWorkout[] | undefined
-  )
+  const overloadData: OverloadChartRow[] = processOverloadData(workoutData)
   const exercises = processQualifiedExercises(
     exercisesRaw as ExerciseForProgress[] | undefined
   )

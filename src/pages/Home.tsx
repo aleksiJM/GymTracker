@@ -1,6 +1,15 @@
 import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { fetchBodyweight, fetchWorkouts } from '@/lib/queries'
+import {
+  fetchBodyweight,
+  fetchWorkouts,
+  fetchWorkoutsForProgress,
+} from '@/lib/queries'
+import {
+  averageProgressiveOverload,
+  periodLabel,
+  type StatPeriod,
+} from '@/lib/progressiveOverload'
 import WorkoutCard from '../components/WorkoutCard'
 import WorkoutDetail from '../components/WorkoutDetail'
 import { Card, CardContent } from '@/components/ui/card'
@@ -10,13 +19,13 @@ import { Button } from '@base-ui/react'
 import type { BodyweightRow } from '@/types/workout'
 import type { WorkoutWithRelations } from '@/types/workout'
 
-type BodyweightView = 'week' | 'month' | 'allTime'
 type PhaseMode = 'gain' | 'cut'
 
 export default function Home() {
   const [selectedWorkout, setSelectedWorkout] =
     useState<WorkoutWithRelations | null>(null)
-  const [bodyweightView, setBodyweightView] = useState<BodyweightView>('week')
+  const [overloadView, setOverloadView] = useState<StatPeriod>('week')
+  const [bodyweightView, setBodyweightView] = useState<StatPeriod>('week')
   const [showSettings, setShowSettings] = useState(false)
   const [phaseMode, setPhaseMode] = useState<PhaseMode>(() => {
     const m = localStorage.getItem('mode')
@@ -41,6 +50,21 @@ export default function Home() {
     queryKey: ['bodyweight'],
     queryFn: fetchBodyweight,
   })
+
+  const { data: progressWorkouts = [] } = useQuery({
+    queryKey: ['workoutsForProgress'],
+    queryFn: fetchWorkoutsForProgress,
+  })
+
+  const overloadStats = (() => {
+    return {
+      week: averageProgressiveOverload(progressWorkouts, 'week'),
+      month: averageProgressiveOverload(progressWorkouts, 'month'),
+      allTime: averageProgressiveOverload(progressWorkouts, 'allTime'),
+    }
+  })()
+
+  const overloadValue = overloadStats[overloadView]
 
   const bodyweightChange = (() => {
     if (bodyweightData.length === 0) return null
@@ -123,14 +147,45 @@ export default function Home() {
           Statistics
         </p>
         <div className='grid grid-cols-2 gap-3 mb-5'>
-          <Card className='bg-secondary border-border'>
+          <Card
+            className='bg-secondary border-border cursor-pointer hover:opactiy-80 active:scale-95 transition-all duration-100 select-none'
+            onClick={() =>
+              setOverloadView((v) => {
+                if (v === 'week') return 'month'
+                if (v === 'month') return 'allTime'
+                return 'week'
+              })
+            }
+          >
             <CardContent className='p-2'>
-              <div className='text-[1.375rem] font-medium text-primary'>
-                + 4.2 %
-              </div>
-              <div className='text-xs text-muted-foreground mt-1'>
-                Avg progressive overload
-              </div>
+              {overloadValue !== null ? (
+                <>
+                  <div
+                    className={`text-[1.375rem] font-medium ${
+                      overloadValue > 0
+                        ? 'text-positive'
+                        : overloadValue < 0
+                          ? 'text-destructive'
+                          : 'text-muted-foreground'
+                    }`}
+                  >
+                    {overloadValue > 0 ? '+ ' : overloadValue < 0 ? '- ' : ''}
+                    {Math.abs(overloadValue).toFixed(1)} %
+                  </div>
+                  <div className='text-xs text-muted-foreground mt-1'>
+                    Progress · {periodLabel(overloadView)}
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className='text-[1.375rem] font-medium text-muted-foreground'>
+                    No data
+                  </div>
+                  <div className='text-xs text-muted-foreground mt-1'>
+                    Progress · {periodLabel(overloadView)}
+                  </div>
+                </>
+              )}
             </CardContent>
           </Card>
 
@@ -154,12 +209,7 @@ export default function Home() {
                     {Math.abs(bodyweightChange[bodyweightView]).toFixed(1)} kg
                   </div>
                   <div className='text-xs text-muted-foreground mt-1'>
-                    Bodyweight ·{' '}
-                    {bodyweightView === 'week'
-                      ? 'last 7 days'
-                      : bodyweightView === 'month'
-                        ? 'last 30 days'
-                        : 'all time'}
+                    Bodyweight · {periodLabel(bodyweightView)}
                   </div>
                 </>
               ) : (
